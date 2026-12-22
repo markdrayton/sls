@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -20,6 +21,7 @@ type columnOpts struct {
 	power bool
 	time  bool
 	start bool
+	pace  bool
 	all   bool
 }
 
@@ -46,6 +48,7 @@ func NewActivityFormatter(opts columnOpts) *ActivityFormatter {
 			{"Work", alignRight, opts.all || opts.power, formatWork},
 			{"AP", alignRight, opts.all || opts.power, formatAveragePower},
 			{"Time", alignRight, opts.all || opts.time, formatTime},
+			{"Pace", alignRight, opts.all || opts.pace, formatPace},
 			{"Start", alignRight, opts.all || opts.start, formatStartLocation},
 			{"Gear", alignLeft, alwaysShow, formatGear},
 			{"Name", alignLeft, alwaysShow, formatName},
@@ -163,6 +166,17 @@ func formatTime(af *ActivityFormatter, ca CompositeActivity) string {
 	m := t / 60
 	s := t - (m * 60)
 	return fmt.Sprintf("%02d:%02d:%02d", h, m, s)
+}
+
+// formatPace gives the moving pace of a run in minutes per kilometre
+func formatPace(af *ActivityFormatter, ca CompositeActivity) string {
+	isRun := ca.A.Type == "Run" || ca.A.Type == "VirtualRun"
+	if !isRun || ca.A.Distance == 0 {
+		return "-"
+	}
+	// Round before splitting so that 59.5s doesn't become "4:60"
+	secs := int(math.Round(float64(ca.A.MovingTime) / (ca.A.Distance / 1000)))
+	return fmt.Sprintf("%d:%02d", secs/60, secs%60)
 }
 
 func formatStartLocation(af *ActivityFormatter, ca CompositeActivity) string {

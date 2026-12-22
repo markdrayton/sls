@@ -202,6 +202,7 @@ func loadConfig() {
 	pflag.BoolP("power", "p", false, "show power-related columns")
 	pflag.BoolP("start", "s", false, "show start location")
 	pflag.BoolP("time", "t", false, "show activity duration")
+	pflag.BoolP("pace", "c", false, "show run pace (min/km)")
 	pflag.BoolP("json", "j", false, "JSON output")
 	pflag.BoolP("refresh", "r", false, "fully refresh cache")
 	pflag.Bool("refresh-locations", false, "look up all start locations again")
@@ -276,6 +277,7 @@ func main() {
 		power: viper.GetBool("power"),
 		start: viper.GetBool("start"),
 		time:  viper.GetBool("time"),
+		pace:  viper.GetBool("pace"),
 		all:   viper.GetBool("all"),
 	}
 
