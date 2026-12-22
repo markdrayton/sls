@@ -1,7 +1,7 @@
 package googlemaps
 
 import (
-	"io/ioutil"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -15,7 +15,7 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 func TestGeocodePointsReturnsEveryResult(t *testing.T) {
 	c := &Client{"key", &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: http.StatusOK, Body: ioutil.NopCloser(strings.NewReader(`{"status":"OK"}`))}, nil
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"status":"OK"}`))}, nil
 	})}}
 	points := []geo.LatLng{{1, 1}, {2, 2}, {3, 3}}
 

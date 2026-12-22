@@ -4,27 +4,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 )
 
-func doReadCache(path string, data interface{}) error {
+func doReadCache(path string, data any) error {
 	if path == "" {
 		return nil
 	}
 
-	f, err := os.Open(path)
+	b, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
-		} else {
-			return err
 		}
-	}
-	defer f.Close()
-
-	b, err := io.ReadAll(f)
-	if err != nil {
 		return err
 	}
 
@@ -36,7 +28,7 @@ func doReadCache(path string, data interface{}) error {
 	return nil
 }
 
-func readCache(path string, data interface{}) error {
+func readCache(path string, data any) error {
 	err := doReadCache(path, data)
 	if err != nil {
 		return fmt.Errorf("couldn't read cache from %s (use -r to rebuild it): %w", path, err)
@@ -44,7 +36,7 @@ func readCache(path string, data interface{}) error {
 	return nil
 }
 
-func doWriteCache(path string, data interface{}) error {
+func doWriteCache(path string, data any) error {
 	if path == "" {
 		return nil
 	}
@@ -78,7 +70,7 @@ func doWriteCache(path string, data interface{}) error {
 	return nil
 }
 
-func writeCache(path string, data interface{}) error {
+func writeCache(path string, data any) error {
 	err := doWriteCache(path, data)
 	if err != nil {
 		return fmt.Errorf("couldn't write cache to %s: %w", path, err)

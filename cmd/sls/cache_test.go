@@ -1,7 +1,7 @@
 package main
 
 import (
-	"io/ioutil"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -9,7 +9,7 @@ import (
 func TestCacheErrors(t *testing.T) {
 	dir := t.TempDir()
 	corrupt := filepath.Join(dir, "corrupt.json")
-	if err := ioutil.WriteFile(corrupt, []byte("[{"), 0600); err != nil {
+	if err := os.WriteFile(corrupt, []byte("[{"), 0600); err != nil {
 		t.Fatal(err)
 	}
 

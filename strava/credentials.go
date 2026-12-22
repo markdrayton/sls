@@ -3,10 +3,11 @@ package strava
 import (
 	"encoding/json"
 	"fmt"
-	"io/ioutil"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -73,7 +74,7 @@ func (c *Credentials) getToken() error {
 }
 
 func (c *Credentials) readToken() (t token, err error) {
-	data, err := ioutil.ReadFile(c.tokenPath)
+	data, err := os.ReadFile(c.tokenPath)
 	if err != nil {
 		return t, fmt.Errorf("couldn't read token data from %s", c.tokenPath)
 	}
@@ -85,7 +86,7 @@ func (c *Credentials) readToken() (t token, err error) {
 }
 
 func (c *Credentials) writeToken(data []byte) error {
-	return ioutil.WriteFile(c.tokenPath, data, 0644)
+	return os.WriteFile(c.tokenPath, data, 0644)
 }
 
 func (c *Credentials) postRefresh(refreshToken string) ([]byte, error) {
@@ -100,7 +101,7 @@ func (c *Credentials) postRefresh(refreshToken string) ([]byte, error) {
 		return nil, fmt.Errorf("couldn't refresh token: %s", err)
 	}
 	defer resp.Body.Close()
-	data, err := ioutil.ReadAll(resp.Body)
+	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read token data stream: %s", err)
 	}

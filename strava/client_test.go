@@ -2,7 +2,7 @@ package strava
 
 import (
 	"errors"
-	"io/ioutil"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -21,7 +21,7 @@ func testClient(f roundTripFunc) *Client {
 }
 
 func respond(body string) (*http.Response, error) {
-	return &http.Response{StatusCode: http.StatusOK, Body: ioutil.NopCloser(strings.NewReader(body))}, nil
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 }
 
 func TestFetchErrorIsReturned(t *testing.T) {
