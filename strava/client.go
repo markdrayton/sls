@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -36,154 +34,71 @@ func NewClient(clientId int, clientSecret, tokenPath string) *Client {
 }
 
 func (c *Client) Activities(athleteId int64, epoch time.Time) (Activities, error) {
-	group, ctx := errgroup.WithContext(context.Background())
-	activities := make(Activities, 0)
-
-	urls := make(chan string)
-	stop := make(chan struct{}) // stop yielding page URLs
-	group.Go(func() error {
-		page := 1
-		stopped := false
-		for !stopped {
-			url := fmt.Sprintf(urlActivities, athleteId, epoch.Unix(), page, perPage)
-			select {
-			case urls <- url:
-			case <-stop:
-				stopped = true
-			case <-ctx.Done(): // a worker failed
-				stopped = true
-			}
-			page++
-		}
-		close(urls)
-		return nil
-	})
-
-	responses := make(chan []byte)
-	complete := make(chan struct{}) // all activities received
-	go func() {
-		for response := range responses {
-			var page Activities
-			err := unmarshal(response, &page)
-			if err != nil {
-				log.Fatalf("couldn't unmarshal gear: %s", err) // TODO avoid fatal?
-			}
-			if len(page) < perPage {
-				// Reading a short page signifies the end of the activity set has
-				// been reached, so tell the producer to stop yielding URLs. Use a
-				// nonblocking send because the producer goroutine exits once told
-				// to stop.
-				select {
-				case stop <- struct{}{}:
-				default:
-				}
-			}
-			activities = append(activities, page...)
-		}
-		complete <- struct{}{}
-	}()
-
-	n := numWorkers
+	// A full fetch spans many pages so request them in parallel batches. A
+	// non-zero epoch implies some cached data was found, leaving few pages to
+	// fetch, so request those serially.
+	batchSize := numWorkers
 	if epoch.Unix() > 0 {
-		// A non-zero epoch implies some cached data was found. Fetch remaining
-		// pages serially.
-		n = 1
+		batchSize = 1
 	}
 
-	for i := 0; i < n; i++ {
-		group.Go(c.worker(ctx, urls, responses))
-	}
+	activities := make(Activities, 0)
+	for first := 1; ; first += batchSize {
+		pages := make([]Activities, batchSize)
+		group, ctx := errgroup.WithContext(context.Background())
+		for i := range pages {
+			u := fmt.Sprintf(urlActivities, athleteId, epoch.Unix(), first+i, perPage)
+			group.Go(func() error {
+				return c.get(ctx, u, &pages[i])
+			})
+		}
+		if err := group.Wait(); err != nil {
+			return nil, err
+		}
 
-	err := group.Wait()
-	close(responses)
-	<-complete
-	return activities, err
+		for _, page := range pages {
+			activities = append(activities, page...)
+			// A short page signifies the end of the activity set
+			if len(page) < perPage {
+				return activities, nil
+			}
+		}
+	}
 }
 
 func (c *Client) Gears(gearIds []string) ([]Gear, error) {
+	gears := make([]Gear, len(gearIds))
 	group, ctx := errgroup.WithContext(context.Background())
-	gears := make([]Gear, 0, len(gearIds))
-
-	urls := make(chan string)
-	group.Go(func() error {
-		defer close(urls)
-		for _, gearId := range gearIds {
-			select {
-			case urls <- fmt.Sprintf(urlGear, gearId):
-			case <-ctx.Done(): // a worker failed
-				return ctx.Err()
-			}
-		}
-		return nil
-	})
-
-	responses := make(chan []byte)
-	complete := make(chan struct{}) // all gears received
-	go func() {
-		for response := range responses {
-			var gear Gear
-			err := unmarshal(response, &gear)
-			if err != nil {
-				log.Fatalf("couldn't unmarshal gear: %s", err)
-			}
-			gears = append(gears, gear)
-		}
-		complete <- struct{}{}
-	}()
-
-	n := numWorkers
-	if len(gearIds) < numWorkers {
-		n = len(gearIds)
+	group.SetLimit(numWorkers)
+	for i, gearId := range gearIds {
+		group.Go(func() error {
+			return c.get(ctx, fmt.Sprintf(urlGear, gearId), &gears[i])
+		})
 	}
-
-	for i := 0; i < n; i++ {
-		group.Go(c.worker(ctx, urls, responses))
-	}
-
-	err := group.Wait()
-	close(responses)
-	<-complete
-	return gears, err
-}
-
-func (c *Client) worker(ctx context.Context, urls chan string, responses chan []byte) func() error {
-	return func() error {
-		for rawurl := range urls {
-			slog.Debug("fetching " + rawurl)
-			u, err := url.Parse(rawurl)
-			if err != nil {
-				return err
-			}
-
-			data, err := c.fetchUrl(u)
-			if err != nil {
-				return err
-			}
-
-			select {
-			case responses <- data:
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		}
-		return nil
-	}
-}
-
-func (c *Client) fetchUrl(u *url.URL) ([]byte, error) {
-	req := &http.Request{
-		Method: "GET",
-		Header: map[string][]string{
-			"Authorization": {"Bearer " + c.creds.MustGetAccessToken()},
-		},
-		URL: u,
-	}
-	resp, err := c.hc.Do(req)
-	if err != nil {
+	if err := group.Wait(); err != nil {
 		return nil, err
 	}
+	return gears, nil
+}
+
+// get fetches url and unmarshals the response into v
+func (c *Client) get(ctx context.Context, url string, v any) error {
+	slog.Debug("fetching " + url)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.creds.MustGetAccessToken())
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return err
+	}
 	defer resp.Body.Close()
-	return io.ReadAll(resp.Body)
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	return unmarshal(data, v)
 }
 
 func unmarshal(data []byte, v any) error {

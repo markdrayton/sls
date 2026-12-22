@@ -49,73 +49,67 @@ type GeocodeResult struct {
 }
 
 func (c *Client) GeocodePoints(points []geo.LatLng) ([]GeocodeResult, error) {
-	results := make([]GeocodeResult, 0)
 	if c.APIKey == "" { // not configured
-		return results, nil
+		return nil, nil
 	}
 
-	group, _ := errgroup.WithContext(context.Background())
-
-	pointsCh := make(chan geo.LatLng)
-	go func() {
-		for _, point := range points {
-			pointsCh <- point
-		}
-		close(pointsCh)
-	}()
-
-	n := numWorkers
-	if len(points) < numWorkers {
-		n = len(points)
-	}
-
-	resultsCh := make(chan GeocodeResult)
-	for i := 0; i < n; i++ {
+	results := make([]GeocodeResult, len(points))
+	found := make([]bool, len(points))
+	group, ctx := errgroup.WithContext(context.Background())
+	group.SetLimit(numWorkers)
+	for i, point := range points {
 		group.Go(func() error {
-			for point := range pointsCh {
-				url := fmt.Sprintf(geocodeUrl, point.Lat(), point.Lng(), c.APIKey)
-				slog.Debug("fetching " + url)
-				resp, err := c.hc.Get(url)
-				if err != nil {
-					return err
-				}
-
-				body, err := io.ReadAll(resp.Body)
-				resp.Body.Close()
-				if err != nil {
-					return err
-				}
-
-				var g GoogleGeocodeResponse
-				err = json.Unmarshal(body, &g)
-				if err != nil {
-					return err
-				}
-
-				if g.Status != "OK" && g.Status != "ZERO_RESULTS" {
-					return fmt.Errorf("got non-OK from Google Maps API: %s", g.Status)
-				}
-				// Only the first result is used so don't keep the rest
-				if len(g.Results) > 1 {
-					g.Results = g.Results[:1]
-				}
-				// ZERO_RESULTS returns empty results array
-				resultsCh <- GeocodeResult{point, g.Results}
+			result, err := c.geocode(ctx, point)
+			if err != nil {
+				return err
 			}
+			results[i], found[i] = result, true
 			return nil
 		})
 	}
-
-	complete := make(chan struct{}) // all results received
-	go func() {
-		for result := range resultsCh {
-			results = append(results, result)
-		}
-		close(complete)
-	}()
-
 	err := group.Wait()
-	close(resultsCh)
-	<-complete
-	return results, err
+
+	// Return the successful lookups even if others failed
+	successful := make([]GeocodeResult, 0, len(points))
+	for i, result := range results {
+		if found[i] {
+			successful = append(successful, result)
+		}
+	}
+	return successful, err
+}
+
+func (c *Client) geocode(ctx context.Context, point geo.LatLng) (GeocodeResult, error) {
+	var result GeocodeResult
+	url := fmt.Sprintf(geocodeUrl, point.Lat(), point.Lng(), c.APIKey)
+	slog.Debug("fetching " + url)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return result, err
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return result, err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return result, err
+	}
+
+	var g GoogleGeocodeResponse
+	if err := json.Unmarshal(body, &g); err != nil {
+		return result, err
+	}
+
+	if g.Status != "OK" && g.Status != "ZERO_RESULTS" {
+		return result, fmt.Errorf("got non-OK from Google Maps API: %s", g.Status)
+	}
+	// Only the first result is used so don't keep the rest
+	if len(g.Results) > 1 {
+		g.Results = g.Results[:1]
+	}
+	// ZERO_RESULTS returns empty results array
+	return GeocodeResult{point, g.Results}, nil
 }

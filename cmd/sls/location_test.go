@@ -48,7 +48,7 @@ func TestStartLocationsKeepsProgress(t *testing.T) {
 	})
 	s := sls{locationCache: cache, gc: googlemaps.NewClient("key")}
 
-	// Repeat because GeocodePoints can lose its last result
+	// Repeat because the failure can cancel the other lookup
 	var lm LocationMap
 	for i := 0; i < 1000 && len(lm) == 0; i++ {
 		var err error

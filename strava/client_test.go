@@ -2,10 +2,13 @@ package strava
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -72,5 +75,43 @@ func TestGears(t *testing.T) {
 	}
 	if len(gears) != 2 || got["b1"] != 1 || got["b2"] != 1 {
 		t.Errorf("got %+v, want b1 and b2", gears)
+	}
+}
+
+func TestActivitiesPaging(t *testing.T) {
+	// Full fetches are batched; incremental fetches are serial
+	for epoch, wantRequests := range map[int64]int{0: 2 * numWorkers, 1000: numWorkers + 3} {
+		var requests atomic.Int64
+		last := numWorkers + 3 // the short page, in the second batch
+		c := testClient(func(r *http.Request) (*http.Response, error) {
+			requests.Add(1)
+			page, err := strconv.Atoi(r.URL.Query().Get("page"))
+			if err != nil {
+				return nil, err
+			}
+			n := 0
+			if page < last {
+				n = perPage
+			} else if page == last {
+				n = 1
+			}
+			return respond("[" + strings.TrimSuffix(strings.Repeat(fmt.Sprintf(`{"id":%d},`, page), n), ",") + "]")
+		})
+
+		activities, err := c.Activities(1, time.Unix(epoch, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := (last-1)*perPage + 1; len(activities) != want {
+			t.Fatalf("epoch %d: got %d activities, want %d", epoch, len(activities), want)
+		}
+		for i, a := range activities {
+			if want := int64(i/perPage + 1); a.Id != want {
+				t.Fatalf("epoch %d: activity %d is from page %d, want %d", epoch, i, a.Id, want)
+			}
+		}
+		if got := int(requests.Load()); got != wantRequests {
+			t.Errorf("epoch %d: made %d requests, want %d", epoch, got, wantRequests)
+		}
 	}
 }
