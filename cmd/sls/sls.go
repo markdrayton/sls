@@ -4,13 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"log/slog"
 	"os"
 	"path"
 	"sort"
 	"strings"
 	"time"
-
-	log "github.com/sirupsen/logrus"
 
 	"github.com/markdrayton/sls/geo"
 	"github.com/markdrayton/sls/googlemaps"
@@ -237,7 +237,7 @@ func loadConfig() {
 	viper.BindPFlags(pflag.CommandLine)
 
 	if viper.GetBool("debug") {
-		log.SetLevel(log.DebugLevel)
+		slog.SetLogLoggerLevel(slog.LevelDebug)
 	}
 }
 

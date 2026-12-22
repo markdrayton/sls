@@ -5,9 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
-
-	log "github.com/sirupsen/logrus"
 
 	"github.com/markdrayton/sls/geo"
 	"golang.org/x/sync/errgroup"
@@ -75,7 +74,7 @@ func (c *Client) GeocodePoints(points []geo.LatLng) ([]GeocodeResult, error) {
 		group.Go(func() error {
 			for point := range pointsCh {
 				url := fmt.Sprintf(geocodeUrl, point.Lat(), point.Lng(), c.APIKey)
-				log.Debug("fetching " + url)
+				slog.Debug("fetching " + url)
 				resp, err := c.hc.Get(url)
 				if err != nil {
 					return err
