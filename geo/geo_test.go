@@ -12,12 +12,12 @@ func TestRoundLatLng(t *testing.T) {
 		for _, lng := range []float64{-122.42, -0.40, 2.00, 151.21} {
 			got := RoundLatLng(LatLng{lat, lng})
 
-			// The result is the south-west corner of a cell, so it must be
-			// no more than roundKm below the input on each axis.
+			// The result is the centre of a cell, so it must be within half a
+			// cell of the input on each axis.
 			dLat := (lat - got[0]) * kmPerDegree
 			dLng := (lng - got[1]) * kmPerDegree * math.Cos(deg2rad(got[0]))
 			for _, d := range []float64{dLat, dLng} {
-				if d < 0 || d >= roundKm {
+				if math.Abs(d) > roundKm/2.0+0.01 {
 					t.Errorf("RoundLatLng(%v, %v) = %v: moved %.2f km north, %.2f km east", lat, lng, got, dLat, dLng)
 				}
 			}

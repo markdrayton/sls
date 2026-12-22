@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -34,8 +35,10 @@ type sls struct {
 	gearCache     string
 	locationCache string
 	refreshCache  bool
-	sc            *strava.Client
-	gc            *googlemaps.Client
+	// look up every location again rather than only new ones
+	refreshLocations bool
+	sc               *strava.Client
+	gc               *googlemaps.Client
 }
 
 func (s *sls) activities() (strava.Activities, error) {
@@ -122,34 +125,35 @@ func roundedStartLocations(activities strava.Activities) []geo.LatLng {
 }
 
 func (s *sls) startLocations(activities strava.Activities) (LocationMap, error) {
-	cached := make(LocationMap)
-	if !s.refreshCache {
-		cached = s.readLocationCache()
+	if s.refreshLocations && s.gc.APIKey == "" {
+		return nil, errors.New("can't refresh locations without google_maps_api_key")
 	}
+
+	// Read even when refreshing the activity cache, as places rarely change
+	cached := s.readLocationCache()
 
 	// Only locations still in use are carried over to the new cache
 	lm := make(LocationMap)
 
 	missing := make([]geo.LatLng, 0)
-	// round start locations down to 2km boundaries to reduce the number of API calls
+	// group start locations into 2km cells to reduce the number of API calls
 	for _, point := range roundedStartLocations(activities) {
-		if location, ok := cached[point]; ok {
+		location, ok := cached[point]
+		if ok {
 			lm[point] = location
-		} else {
+		}
+		if !ok || s.refreshLocations {
 			missing = append(missing, point)
 		}
 	}
 
 	locations, err := s.gc.GeocodePoints(missing)
-	if err != nil {
-		return lm, err
-	}
-
+	// Keep successful lookups even if others failed
 	for _, location := range locations {
 		lm[location.LatLng] = location
 	}
 
-	return lm, nil
+	return lm, err
 }
 
 func (s *sls) readActivityCache() strava.Activities {
@@ -198,6 +202,7 @@ func init() {
 	pflag.BoolP("time", "t", false, "show activity duration")
 	pflag.BoolP("json", "j", false, "JSON output")
 	pflag.BoolP("refresh", "r", false, "fully refresh cache")
+	pflag.Bool("refresh-locations", false, "look up all start locations again")
 	pflag.BoolP("debug", "d", false, "debug logging")
 	pflag.CommandLine.SortFlags = false
 	pflag.Parse()
@@ -227,11 +232,12 @@ func init() {
 
 func main() {
 	s := sls{
-		athleteId:     viper.GetInt64("athlete_id"),
-		activityCache: viper.GetString("activity_cache"),
-		gearCache:     viper.GetString("gear_cache"),
-		locationCache: viper.GetString("location_cache"),
-		refreshCache:  viper.GetBool("refresh"),
+		athleteId:        viper.GetInt64("athlete_id"),
+		activityCache:    viper.GetString("activity_cache"),
+		gearCache:        viper.GetString("gear_cache"),
+		locationCache:    viper.GetString("location_cache"),
+		refreshCache:     viper.GetBool("refresh"),
+		refreshLocations: viper.GetBool("refresh-locations"),
 		sc: strava.NewClient(
 			viper.GetInt("client_id"),
 			viper.GetString("client_secret"),
@@ -252,9 +258,27 @@ func main() {
 		log.Fatalf("fatal error: %s", err)
 	}
 
-	locations, err := s.startLocations(activities)
-	if err != nil {
-		log.Fatalf("fatal error: %s", err)
+	// Save these before geocoding so that a failed lookup doesn't lose them
+	s.writeActivityCache(activities)
+	s.writeGearCache(gears)
+
+	opts := columnOpts{
+		power: viper.GetBool("power"),
+		start: viper.GetBool("start"),
+		time:  viper.GetBool("time"),
+		all:   viper.GetBool("all"),
+	}
+
+	var locations LocationMap
+	// Geocoding costs money so only do it if locations will be used
+	if opts.start || opts.all || viper.GetBool("json") || s.refreshLocations {
+		locations, err = s.startLocations(activities)
+		if locations != nil {
+			s.writeLocationCache(locations)
+		}
+		if err != nil {
+			log.Fatalf("fatal error: %s", err)
+		}
 	}
 
 	compositeActivities := make([]CompositeActivity, 0, len(activities))
@@ -277,19 +301,9 @@ func main() {
 		}
 		fmt.Print(string(j))
 	} else {
-		opts := columnOpts{
-			power: viper.GetBool("power"),
-			start: viper.GetBool("start"),
-			time:  viper.GetBool("time"),
-			all:   viper.GetBool("all"),
-		}
 		formatter := NewActivityFormatter(opts)
 		for _, line := range formatter.Format(compositeActivities) {
 			fmt.Println(line)
 		}
 	}
-
-	s.writeActivityCache(activities)
-	s.writeGearCache(gears)
-	s.writeLocationCache(locations)
 }
