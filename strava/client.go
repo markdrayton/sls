@@ -102,7 +102,7 @@ func (c *Client) Activities(athleteId int64, epoch time.Time) (Activities, error
 
 func (c *Client) Gears(gearIds []string) ([]Gear, error) {
 	group, ctx := errgroup.WithContext(context.Background())
-	gears := make([]Gear, len(gearIds))
+	gears := make([]Gear, 0, len(gearIds))
 
 	urls := make(chan string)
 	group.Go(func() error {

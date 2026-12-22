@@ -55,3 +55,22 @@ func TestFetchErrorIsReturned(t *testing.T) {
 		}
 	}
 }
+
+func TestGears(t *testing.T) {
+	c := testClient(func(r *http.Request) (*http.Response, error) {
+		id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+		return respond(`{"id":"` + id + `","name":"bike"}`)
+	})
+
+	gears, err := c.Gears([]string{"b1", "b2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(map[string]int)
+	for _, g := range gears {
+		got[g.Id]++
+	}
+	if len(gears) != 2 || got["b1"] != 1 || got["b2"] != 1 {
+		t.Errorf("got %+v, want b1 and b2", gears)
+	}
+}
