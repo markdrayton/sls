@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"maps"
 	"os"
 	"path"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -62,7 +63,9 @@ func (s *sls) activities() (strava.Activities, error) {
 	}
 
 	all := append(cached, new...)
-	sort.Sort(all)
+	slices.SortFunc(all, func(a, b strava.Activity) int {
+		return a.StartDate.Compare(b.StartDate)
+	})
 	return all, nil
 }
 
@@ -75,11 +78,7 @@ func gearIds(activities strava.Activities) []string {
 		}
 	}
 
-	gearIds := make([]string, 0, len(gearIDMap))
-	for id := range gearIDMap {
-		gearIds = append(gearIds, id)
-	}
-	return gearIds
+	return slices.Collect(maps.Keys(gearIDMap))
 }
 
 func (s *sls) gears(activities strava.Activities) (GearMap, error) {
@@ -125,11 +124,7 @@ func roundedStartLocations(activities strava.Activities) []geo.LatLng {
 		}
 	}
 
-	points := make([]geo.LatLng, 0)
-	for latLng := range rounded {
-		points = append(points, latLng)
-	}
-	return points
+	return slices.Collect(maps.Keys(rounded))
 }
 
 func (s *sls) startLocations(activities strava.Activities) (LocationMap, error) {
@@ -199,11 +194,7 @@ func (s *sls) readLocationCache() (LocationMap, error) {
 }
 
 func (s *sls) writeLocationCache(lm LocationMap) error {
-	var locations []googlemaps.GeocodeResult
-	for _, location := range lm {
-		locations = append(locations, location)
-	}
-	return writeCache(s.locationCache, locations)
+	return writeCache(s.locationCache, slices.Collect(maps.Values(lm)))
 }
 
 func loadConfig() {

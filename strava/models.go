@@ -32,7 +32,3 @@ type Activity struct {
 }
 
 type Activities []Activity
-
-func (a Activities) Len() int           { return len(a) }
-func (a Activities) Swap(i, j int)      { a[i], a[j] = a[j], a[i] }
-func (a Activities) Less(i, j int) bool { return a[i].StartDate.Before(a[j].StartDate) }
