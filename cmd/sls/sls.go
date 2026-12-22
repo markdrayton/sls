@@ -44,7 +44,11 @@ type sls struct {
 func (s *sls) activities() (strava.Activities, error) {
 	var cached strava.Activities
 	if !s.refreshCache {
-		cached = s.readActivityCache()
+		var err error
+		cached, err = s.readActivityCache()
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	epoch := time.Unix(0, 0)
@@ -81,7 +85,11 @@ func gearIds(activities strava.Activities) []string {
 func (s *sls) gears(activities strava.Activities) (GearMap, error) {
 	gm := make(GearMap)
 	if !s.refreshCache {
-		gm = s.readGearCache()
+		var err error
+		gm, err = s.readGearCache()
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	missing := make([]string, 0)
@@ -130,7 +138,10 @@ func (s *sls) startLocations(activities strava.Activities) (LocationMap, error) 
 	}
 
 	// Read even when refreshing the activity cache, as places rarely change
-	cached := s.readLocationCache()
+	cached, err := s.readLocationCache()
+	if err != nil {
+		return nil, err
+	}
 
 	// Only locations still in use are carried over to the new cache
 	lm := make(LocationMap)
@@ -156,46 +167,46 @@ func (s *sls) startLocations(activities strava.Activities) (LocationMap, error) 
 	return lm, err
 }
 
-func (s *sls) readActivityCache() strava.Activities {
+func (s *sls) readActivityCache() (strava.Activities, error) {
 	var activities strava.Activities
-	readCache(s.activityCache, &activities)
-	return activities
+	err := readCache(s.activityCache, &activities)
+	return activities, err
 }
 
-func (s *sls) writeActivityCache(activities strava.Activities) {
-	writeCache(s.activityCache, activities)
+func (s *sls) writeActivityCache(activities strava.Activities) error {
+	return writeCache(s.activityCache, activities)
 }
 
-func (s *sls) readGearCache() GearMap {
+func (s *sls) readGearCache() (GearMap, error) {
 	gm := make(GearMap)
-	readCache(s.gearCache, &gm)
-	return gm
+	err := readCache(s.gearCache, &gm)
+	return gm, err
 }
 
-func (s *sls) writeGearCache(gm GearMap) {
-	writeCache(s.gearCache, gm)
+func (s *sls) writeGearCache(gm GearMap) error {
+	return writeCache(s.gearCache, gm)
 }
 
-func (s *sls) readLocationCache() LocationMap {
+func (s *sls) readLocationCache() (LocationMap, error) {
 	var locations []googlemaps.GeocodeResult
-	readCache(s.locationCache, &locations)
+	err := readCache(s.locationCache, &locations)
 
 	lm := make(LocationMap)
 	for _, location := range locations {
 		lm[location.LatLng] = location
 	}
-	return lm
+	return lm, err
 }
 
-func (s *sls) writeLocationCache(lm LocationMap) {
+func (s *sls) writeLocationCache(lm LocationMap) error {
 	var locations []googlemaps.GeocodeResult
 	for _, location := range lm {
 		locations = append(locations, location)
 	}
-	writeCache(s.locationCache, locations)
+	return writeCache(s.locationCache, locations)
 }
 
-func init() {
+func loadConfig() {
 	pflag.BoolP("all", "a", false, "show all columns")
 	pflag.BoolP("power", "p", false, "show power-related columns")
 	pflag.BoolP("start", "s", false, "show start location")
@@ -231,6 +242,8 @@ func init() {
 }
 
 func main() {
+	loadConfig()
+
 	s := sls{
 		athleteId:        viper.GetInt64("athlete_id"),
 		activityCache:    viper.GetString("activity_cache"),
@@ -259,8 +272,14 @@ func main() {
 	}
 
 	// Save these before geocoding so that a failed lookup doesn't lose them
-	s.writeActivityCache(activities)
-	s.writeGearCache(gears)
+	err = s.writeActivityCache(activities)
+	if err != nil {
+		log.Fatalf("fatal error: %s", err)
+	}
+	err = s.writeGearCache(gears)
+	if err != nil {
+		log.Fatalf("fatal error: %s", err)
+	}
 
 	opts := columnOpts{
 		power: viper.GetBool("power"),
@@ -273,11 +292,15 @@ func main() {
 	// Geocoding costs money so only do it if locations will be used
 	if opts.start || opts.all || viper.GetBool("json") || s.refreshLocations {
 		locations, err = s.startLocations(activities)
+		var writeErr error
 		if locations != nil {
-			s.writeLocationCache(locations)
+			writeErr = s.writeLocationCache(locations)
 		}
 		if err != nil {
 			log.Fatalf("fatal error: %s", err)
+		}
+		if writeErr != nil {
+			log.Fatalf("fatal error: %s", writeErr)
 		}
 	}
 

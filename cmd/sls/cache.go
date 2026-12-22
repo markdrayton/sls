@@ -3,8 +3,8 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
-	"log"
 	"os"
 )
 
@@ -21,6 +21,7 @@ func doReadCache(path string, data interface{}) error {
 			return err
 		}
 	}
+	defer f.Close()
 
 	b, err := io.ReadAll(f)
 	if err != nil {
@@ -38,9 +39,9 @@ func doReadCache(path string, data interface{}) error {
 func readCache(path string, data interface{}) error {
 	err := doReadCache(path, data)
 	if err != nil {
-		log.Printf("Couldn't read cache from %s: %s", path, err)
+		return fmt.Errorf("couldn't read cache from %s (use -r to rebuild it): %w", path, err)
 	}
-	return err
+	return nil
 }
 
 func doWriteCache(path string, data interface{}) error {
@@ -80,7 +81,7 @@ func doWriteCache(path string, data interface{}) error {
 func writeCache(path string, data interface{}) error {
 	err := doWriteCache(path, data)
 	if err != nil {
-		log.Printf("Couldn't write cache to %s: %s", path, err)
+		return fmt.Errorf("couldn't write cache to %s: %w", path, err)
 	}
-	return err
+	return nil
 }
