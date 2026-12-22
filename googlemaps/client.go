@@ -96,6 +96,10 @@ func (c *Client) GeocodePoints(points []geo.LatLng) ([]GeocodeResult, error) {
 				if g.Status != "OK" && g.Status != "ZERO_RESULTS" {
 					return fmt.Errorf("got non-OK from Google Maps API: %s", g.Status)
 				}
+				// Only the first result is used so don't keep the rest
+				if len(g.Results) > 1 {
+					g.Results = g.Results[:1]
+				}
 				// ZERO_RESULTS returns empty results array
 				resultsCh <- GeocodeResult{point, g.Results}
 			}

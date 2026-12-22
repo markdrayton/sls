@@ -26,8 +26,9 @@ func (l *LatLng) IsZero() bool {
 func RoundLatLng(l LatLng) LatLng {
 	// returns a LatLng with lat and lng rounded down to the next roundKm boundary
 	flooredLat := round(l.Lat(), earthRadiusKm, roundKm)
-	circumference := 2 * math.Pi * earthRadiusKm * math.Cos(flooredLat)
-	flooredLng := round(l.Lng(), circumference, roundKm)
+	// radius of the circle of latitude
+	latRadius := earthRadiusKm * math.Cos(deg2rad(flooredLat))
+	flooredLng := round(l.Lng(), latRadius, roundKm)
 	return LatLng{flooredLat, flooredLng}
 }
 
@@ -39,7 +40,7 @@ func rad2deg(radians float64) float64 {
 	return radians * (180 / math.Pi)
 }
 
-func round(degrees, circumference float64, round int64) float64 {
-	arc := circumference * deg2rad(degrees)
-	return rad2deg(float64((int64(arc)/round)*round) / circumference)
+func round(degrees, radius, step float64) float64 {
+	arc := radius * deg2rad(degrees)
+	return rad2deg(math.Floor(arc/step) * step / radius)
 }

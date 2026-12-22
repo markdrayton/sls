@@ -166,7 +166,7 @@ func formatTime(af *ActivityFormatter, ca CompositeActivity) string {
 }
 
 func formatStartLocation(af *ActivityFormatter, ca CompositeActivity) string {
-	if ca.A.StartLatLng.IsZero() || ca.A.Type == "VirtualRide" || len(ca.SL.Results) == 0 {
+	if !hasPlace(ca.A) || len(ca.SL.Results) == 0 {
 		return "-"
 	}
 

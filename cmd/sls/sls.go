@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"sort"
+	"strings"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -100,10 +101,17 @@ func (s *sls) gears(activities strava.Activities) (GearMap, error) {
 	return gm, nil
 }
 
+// hasPlace reports whether an activity started somewhere worth naming
+func hasPlace(a strava.Activity) bool {
+	return !a.StartLatLng.IsZero() && !strings.HasPrefix(a.Type, "Virtual")
+}
+
 func roundedStartLocations(activities strava.Activities) []geo.LatLng {
 	rounded := make(map[geo.LatLng]struct{})
 	for _, a := range activities {
-		rounded[geo.RoundLatLng(a.StartLatLng)] = struct{}{}
+		if hasPlace(a) {
+			rounded[geo.RoundLatLng(a.StartLatLng)] = struct{}{}
+		}
 	}
 
 	points := make([]geo.LatLng, 0)
@@ -114,16 +122,20 @@ func roundedStartLocations(activities strava.Activities) []geo.LatLng {
 }
 
 func (s *sls) startLocations(activities strava.Activities) (LocationMap, error) {
-	lm := make(LocationMap)
+	cached := make(LocationMap)
 	if !s.refreshCache {
-		lm = s.readLocationCache()
+		cached = s.readLocationCache()
 	}
+
+	// Only locations still in use are carried over to the new cache
+	lm := make(LocationMap)
 
 	missing := make([]geo.LatLng, 0)
 	// round start locations down to 2km boundaries to reduce the number of API calls
 	for _, point := range roundedStartLocations(activities) {
-		_, ok := lm[point]
-		if !ok {
+		if location, ok := cached[point]; ok {
+			lm[point] = location
+		} else {
 			missing = append(missing, point)
 		}
 	}
@@ -252,7 +264,7 @@ func main() {
 			gear = gears[a.GearId]
 		}
 		var location googlemaps.GeocodeResult
-		if l, ok := locations[geo.RoundLatLng(a.StartLatLng)]; ok {
+		if l, ok := locations[geo.RoundLatLng(a.StartLatLng)]; ok && hasPlace(a) {
 			location = l
 		}
 		compositeActivities = append(compositeActivities, CompositeActivity{a, gear, location})
