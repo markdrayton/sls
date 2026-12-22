@@ -50,6 +50,8 @@ func (c *Client) Activities(athleteId int64, epoch time.Time) (Activities, error
 			case urls <- url:
 			case <-stop:
 				stopped = true
+			case <-ctx.Done(): // a worker failed
+				stopped = true
 			}
 			page++
 		}
@@ -100,15 +102,18 @@ func (c *Client) Activities(athleteId int64, epoch time.Time) (Activities, error
 
 func (c *Client) Gears(gearIds []string) ([]Gear, error) {
 	group, ctx := errgroup.WithContext(context.Background())
-	// TODO use ctx
 	gears := make([]Gear, len(gearIds))
 
 	urls := make(chan string)
 	group.Go(func() error {
+		defer close(urls)
 		for _, gearId := range gearIds {
-			urls <- fmt.Sprintf(urlGear, gearId)
+			select {
+			case urls <- fmt.Sprintf(urlGear, gearId):
+			case <-ctx.Done(): // a worker failed
+				return ctx.Err()
+			}
 		}
-		close(urls)
 		return nil
 	})
 
