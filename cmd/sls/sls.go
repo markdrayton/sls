@@ -201,12 +201,12 @@ func loadConfig() {
 	pflag.BoolP("all", "a", false, "show all columns")
 	pflag.BoolP("power", "p", false, "show power-related columns")
 	pflag.BoolP("start", "s", false, "show start location")
-	pflag.BoolP("time", "t", false, "show activity duration")
+	pflag.BoolP("duration", "d", false, "show activity duration")
 	pflag.BoolP("pace", "c", false, "show run pace (min/km)")
 	pflag.BoolP("json", "j", false, "JSON output")
 	pflag.BoolP("refresh", "r", false, "fully refresh cache")
 	pflag.Bool("refresh-locations", false, "look up all start locations again")
-	pflag.BoolP("debug", "d", false, "debug logging")
+	pflag.BoolP("verbose", "v", false, "debug logging")
 	pflag.CommandLine.SortFlags = false
 	pflag.Parse()
 
@@ -228,7 +228,7 @@ func loadConfig() {
 
 	viper.BindPFlags(pflag.CommandLine)
 
-	if viper.GetBool("debug") {
+	if viper.GetBool("verbose") {
 		slog.SetLogLoggerLevel(slog.LevelDebug)
 	}
 }
@@ -274,11 +274,11 @@ func main() {
 	}
 
 	opts := columnOpts{
-		power: viper.GetBool("power"),
-		start: viper.GetBool("start"),
-		time:  viper.GetBool("time"),
-		pace:  viper.GetBool("pace"),
-		all:   viper.GetBool("all"),
+		power:    viper.GetBool("power"),
+		start:    viper.GetBool("start"),
+		duration: viper.GetBool("duration"),
+		pace:     viper.GetBool("pace"),
+		all:      viper.GetBool("all"),
 	}
 
 	var locations LocationMap

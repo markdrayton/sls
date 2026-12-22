@@ -18,11 +18,11 @@ const (
 const alwaysShow bool = true
 
 type columnOpts struct {
-	power bool
-	time  bool
-	start bool
-	pace  bool
-	all   bool
+	power    bool
+	duration bool
+	start    bool
+	pace     bool
+	all      bool
 }
 
 type column struct {
@@ -47,7 +47,7 @@ func NewActivityFormatter(opts columnOpts) *ActivityFormatter {
 			{"Elev", alignRight, alwaysShow, formatElevation},
 			{"Work", alignRight, opts.all || opts.power, formatWork},
 			{"AP", alignRight, opts.all || opts.power, formatAveragePower},
-			{"Time", alignRight, opts.all || opts.time, formatTime},
+			{"Time", alignRight, opts.all || opts.duration, formatTime},
 			{"Pace", alignRight, opts.all || opts.pace, formatPace},
 			{"Start", alignRight, opts.all || opts.start, formatStartLocation},
 			{"Gear", alignLeft, alwaysShow, formatGear},

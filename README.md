@@ -60,6 +60,20 @@ $ chain-dist
 64 rides, 2587 km (1797 km indoors)
 ```
 
+## Options
+
+| Flag | Effect |
+|---|---|
+| `-a`, `--all` | show all columns |
+| `-p`, `--power` | show power-related columns (work in kJ, average power in W) |
+| `-s`, `--start` | show start location (needs a Google Maps API key) |
+| `-d`, `--duration` | show activity duration (moving time) |
+| `-c`, `--pace` | show pace in min/km (runs only) |
+| `-j`, `--json` | JSON output |
+| `-r`, `--refresh` | fully refresh the cache, keeping cached start locations |
+| `--refresh-locations` | look up all start locations again |
+| `-v`, `--verbose` | debug logging (includes your Google Maps API key) |
+
 ## Building
 
 ```sh
