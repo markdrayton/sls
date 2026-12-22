@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,7 +19,7 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 func testClient(f roundTripFunc) *Client {
 	hc := &http.Client{Transport: f}
-	creds := &Credentials{mutex: &sync.Mutex{}, hc: hc, token: token{AccessToken: "x"}}
+	creds := &Credentials{accessToken: func() (string, error) { return "x", nil }}
 	return &Client{creds, hc}
 }
 
@@ -113,5 +113,12 @@ func TestActivitiesPaging(t *testing.T) {
 		if got := int(requests.Load()); got != wantRequests {
 			t.Errorf("epoch %d: made %d requests, want %d", epoch, got, wantRequests)
 		}
+	}
+}
+
+func TestMissingTokenIsReturned(t *testing.T) {
+	c := NewClient(1, "secret", filepath.Join(t.TempDir(), "token"))
+	if _, err := c.Gears([]string{"b1"}); err == nil {
+		t.Error("no error for a missing token file")
 	}
 }

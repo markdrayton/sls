@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -20,57 +19,44 @@ type Credentials struct {
 	clientSecret string
 	tokenPath    string
 	hc           *http.Client
-	mutex        *sync.Mutex
-	token        token
+	// accessToken loads the token on first use, refreshing it if expired
+	accessToken func() (string, error)
 }
 
 func NewCredentials(clientId int, clientSecret, tokenPath string, hc *http.Client) *Credentials {
-	return &Credentials{
+	c := &Credentials{
 		clientId:     clientId,
 		clientSecret: clientSecret,
 		tokenPath:    tokenPath,
 		hc:           hc,
-		mutex:        &sync.Mutex{},
 	}
+	c.accessToken = sync.OnceValues(c.loadToken)
+	return c
 }
 
-func (c *Credentials) MustGetAccessToken() string {
-	c.mutex.Lock()
-	defer c.mutex.Unlock()
-	if len(c.token.AccessToken) != 0 {
-		return c.token.AccessToken
-	}
-	err := c.getToken()
-	if err != nil {
-		log.Fatal(err)
-	}
-	return c.token.AccessToken
-}
-
-func (c *Credentials) getToken() error {
+func (c *Credentials) loadToken() (string, error) {
 	t, err := c.readToken()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if t.isExpired() {
 		data, err := c.postRefresh(t.RefreshToken)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if isFault(data) {
-			return fmt.Errorf("got an error response when updating token: %s", string(data))
+			return "", fmt.Errorf("got an error response when updating token: %s", string(data))
 		}
 		t, err = unmarshalToken(data)
 		if err != nil {
-			return err
+			return "", err
 		}
 		err = c.writeToken(data)
 		if err != nil {
-			return fmt.Errorf("couldn't write token data: %s", err)
+			return "", fmt.Errorf("couldn't write token data: %s", err)
 		}
 	}
-	c.token = t
-	return nil
+	return t.AccessToken, nil
 }
 
 func (c *Credentials) readToken() (t token, err error) {
