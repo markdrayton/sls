@@ -107,13 +107,16 @@ func (c *Client) GeocodePoints(points []geo.LatLng) ([]GeocodeResult, error) {
 		})
 	}
 
+	complete := make(chan struct{}) // all results received
 	go func() {
 		for result := range resultsCh {
 			results = append(results, result)
 		}
+		close(complete)
 	}()
 
 	err := group.Wait()
 	close(resultsCh)
+	<-complete
 	return results, err
 }
